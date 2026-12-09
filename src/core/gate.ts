@@ -1,6 +1,8 @@
 import {chmodSync, existsSync, readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
+import {insideRoot} from './safety.ts'
+
 /**
  * The Agent Passport block in Agentia's local quality gate scripts. `agentia cicd work test` runs
  * `.agentia_quality_gates.sh` (macOS/Linux) or `.agentia_quality_gates.cmd` (Windows) from the repository root, and
@@ -107,7 +109,7 @@ export type GateChange = {action: 'added' | 'created' | 'removed' | 'unchanged' 
 export function installGate(projectRoot: string, options: GateOptions | undefined): GateChange[] {
   const changes: GateChange[] = []
   for (const [file, kind] of [[GATE_SH, 'sh'], [GATE_CMD, 'cmd']] as const) {
-    const path = join(projectRoot, file)
+    const path = insideRoot(projectRoot, file, 'Quality gate script')
     const before = existsSync(path) ? readFileSync(path, 'utf8') : undefined
     const block = options ? (kind === 'sh' ? shBlock(options) : cmdBlock(options)) : undefined
     const after = withBlock(before, kind, block)

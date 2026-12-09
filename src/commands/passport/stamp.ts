@@ -1,11 +1,13 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {resolve} from 'node:path'
 
 import {ProjectError} from '../../core/project.ts'
 import {runStamp} from '../../core/stamp.ts'
+import {PassportCommand} from '../../core/command.ts'
+import {cleanRows} from '../../core/safety.ts'
 
-export default class PassportStamp extends AgentiaCommand {
+export default class PassportStamp extends PassportCommand {
   static override description =
     "Score the saved `sf agent preview` sessions against the agent's golden conversations and grant or refuse this environment's stamp. Reports regressions against the last good baseline. Reads local files only."
 
@@ -21,6 +23,7 @@ export default class PassportStamp extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportStamp)
+    this.checkInputs(flags)
     const host = getAgentiaHost({requires: ['format.table']})
     const root = resolve(flags['project-dir'])
     let out
@@ -41,13 +44,13 @@ export default class PassportStamp extends AgentiaCommand {
             {field: 'result', header: 'Result'},
             {field: 'why', header: 'First failure', wrap: true},
           ],
-          stamp.goldens.map((g) => ({
+          cleanRows(stamp.goldens.map((g) => ({
             id: g.id,
             rate: `${Math.round(g.passRate * 100)}%`,
             result: g.passed ? 'pass' : g.regression === 'was-passing' ? 'REGRESSION' : 'fail',
             runs: `${g.runs.length}/${g.required}`,
             why: g.runs.flatMap((r) => r.checks).find((c) => !c.passed)?.detail ?? (g.regression === 'route-changed' ? 'route differs from baseline' : ''),
-          })),
+          }))),
         ),
       )
       for (const p of stamp.problems) this.log(`  ! ${p}`)

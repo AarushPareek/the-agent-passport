@@ -1,4 +1,4 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {resolve} from 'node:path'
 
@@ -6,8 +6,10 @@ import {branchOf} from '../../core/pipeline.ts'
 import {ProjectError} from '../../core/project.ts'
 import {runVerify} from '../../core/stamp.ts'
 import {runTravel} from '../../core/travel.ts'
+import {PassportCommand} from '../../core/command.ts'
+import {cleanRows} from '../../core/safety.ts'
 
-export default class PassportVerify extends AgentiaCommand {
+export default class PassportVerify extends PassportCommand {
   static override description =
     'The Agent Passport gate. Exits 1 unless every agent scans without errors and holds a granted, current stamp for the environment (optionally: no travel gaps, live actions only). Put it in .agentia_quality_gates so `agentia cicd work submit` runs it.'
 
@@ -30,6 +32,7 @@ export default class PassportVerify extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportVerify)
+    this.checkInputs(flags)
     // Keep these lists in sync with "agentia.requires" in package.json. Pipeline access is only needed for --travel-to.
     const host = flags['travel-to']
       ? getAgentiaHost({requires: ['format.table', 'pipeline.get', 'pipeline.list', 'project.current']})
@@ -55,7 +58,7 @@ export default class PassportVerify extends AgentiaCommand {
             {field: 'result', header: 'Result'},
             {field: 'detail', header: 'Detail', wrap: true},
           ],
-          results.flatMap((r) => r.checks.map((c) => ({agent: r.agent, detail: c.detail, name: c.name, result: c.passed ? 'pass' : 'FAIL'}))),
+          cleanRows(results.flatMap((r) => r.checks.map((c) => ({agent: r.agent, detail: c.detail, name: c.name, result: c.passed ? 'pass' : 'FAIL'})))),
         ),
       )
       this.log(passed ? `PASSPORT VALID for ${flags.env}.` : `PASSPORT NOT VALID for ${flags.env}. Fix the failures above before promoting.`)

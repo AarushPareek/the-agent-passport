@@ -1,8 +1,9 @@
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
-import {dirname, isAbsolute, join} from 'node:path'
+import {existsSync, mkdirSync, writeFileSync} from 'node:fs'
+import {dirname, join} from 'node:path'
 
 import type {AgentGraph} from './model.ts'
 import {ProjectError} from './project.ts'
+import {checkName, escapeRegExp, insideRoot, patternFrom, readTextFile, shellQuote} from './safety.ts'
 
 /**
  * Golden conversations: test chats an agent must keep passing before it may be promoted.
@@ -87,7 +88,7 @@ export function expectationFor(criterion: string, graph: AgentGraph): {expect: E
   const lower = criterion.toLowerCase()
   const {actions, topics} = vocabulary(graph)
   const expect: Expectation = {inputsResolved: true}
-  const topic = topics.find((t) => new RegExp(`\\b${t.toLowerCase().replace(/_/g, '[ _]')}\\b`).test(lower))
+  const topic = topics.find((t) => new RegExp(`\\b${escapeRegExp(t.toLowerCase()).replace(/_/g, '[ _]')}\\b`).test(lower))
   if (topic) expect.topic = topic
   const named = actions.filter((a) => a.split(/_+/).filter(Boolean).every((part) => words.has(stem(part))))
   if (named.length > 0) {
@@ -135,9 +136,9 @@ export function validateSuite(suite: GoldenSuite, graph?: AgentGraph): string[] 
       for (const pattern of [e.replyMatches, e.replyNotMatches]) {
         if (pattern === undefined) continue
         try {
-          new RegExp(pattern, 'i')
-        } catch {
-          problems.push(`${where}: "${pattern}" is not a valid regular expression.`)
+          patternFrom(pattern)
+        } catch (error) {
+          problems.push(error instanceof ProjectError ? `${where}: ${error.message}` : `${where}: "${pattern}" is not a valid regular expression.`)
         }
       }
       if (vocab) {
@@ -151,29 +152,25 @@ export function validateSuite(suite: GoldenSuite, graph?: AgentGraph): string[] 
   return problems
 }
 
-export const goldensPath = (agent: string): string => join('passport', 'goldens', `${agent}.json`)
+export const goldensPath = (agent: string): string => join('passport', 'goldens', `${checkName(agent, 'agent', 'Agent')}.json`)
 
 export function loadSuite(projectRoot: string, agent: string, path?: string): {file: string; suite: GoldenSuite} {
-  const relative = path ?? goldensPath(agent)
-  const file = isAbsolute(relative) ? relative : join(projectRoot, relative)
+  const file = insideRoot(projectRoot, path ?? goldensPath(agent), 'Golden conversations file')
   if (!existsSync(file)) throw new ProjectError(`No golden conversations at ${file}. Create them with \`agentia passport goldens init --agent ${agent}\`.`)
   try {
-    return {file, suite: JSON.parse(readFileSync(file, 'utf8')) as GoldenSuite}
+    return {file, suite: JSON.parse(readTextFile(file)) as GoldenSuite}
   } catch (error) {
     throw new ProjectError(`${file} is not valid JSON: ${(error as Error).message}`)
   }
 }
 
 export function saveSuite(projectRoot: string, suite: GoldenSuite, path?: string): string {
-  const relative = path ?? goldensPath(suite.agent)
-  const file = isAbsolute(relative) ? relative : join(projectRoot, relative)
+  const file = insideRoot(projectRoot, path ?? goldensPath(suite.agent), 'Golden conversations file')
   mkdirSync(dirname(file), {recursive: true})
   writeFileSync(file, `${JSON.stringify(suite, null, 2)}\n`, 'utf8')
   return file
 }
 
-/** Quote an utterance so the same command works in PowerShell and POSIX shells (inner double quotes become single quotes). */
-const quote = (value: string): string => `"${value.replace(/"/g, "'")}"`
 
 export type RunPlan = {commands: string[]; conversation: string; run: number}
 
@@ -183,14 +180,17 @@ export type RunPlan = {commands: string[]; conversation: string; run: number}
  */
 export function runPlan(suite: GoldenSuite, org: string, options: {simulate?: boolean} = {}): RunPlan[] {
   const mode = options.simulate ? '--simulate-actions' : '--use-live-actions'
+  // Names go into commands the user will run, so they must be plain names; the utterance is quoted so nothing in it can run.
+  const bundle = checkName(suite.bundle, 'agent', 'The suite\'s bundle')
+  checkName(org, 'org', '--target-org')
   const plans: RunPlan[] = []
   for (const g of suite.conversations) {
     for (let run = 1; run <= suite.runsPerConversation; run++) {
       plans.push({
         commands: [
-          `sf agent preview start --authoring-bundle ${suite.bundle} ${mode} --target-org ${org} --json`,
-          ...g.turns.map((t) => `sf agent preview send --authoring-bundle ${suite.bundle} --target-org ${org} --utterance ${quote(t.utterance ?? '<WRITE THE UTTERANCE FIRST>')} --json`),
-          `sf agent preview end --authoring-bundle ${suite.bundle} --target-org ${org} --json`,
+          `sf agent preview start --authoring-bundle ${bundle} ${mode} --target-org ${org} --json`,
+          ...g.turns.map((t) => `sf agent preview send --authoring-bundle ${bundle} --target-org ${org} --utterance ${shellQuote(t.utterance ?? '<WRITE THE UTTERANCE FIRST>')} --json`),
+          `sf agent preview end --authoring-bundle ${bundle} --target-org ${org} --json`,
         ],
         conversation: g.id,
         run,

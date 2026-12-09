@@ -1,5 +1,5 @@
 import {mkdirSync, writeFileSync} from 'node:fs'
-import {dirname, isAbsolute, join} from 'node:path'
+import {dirname, join} from 'node:path'
 
 import type {PluginPipeline} from '@copado/agentia-plugin-sdk'
 
@@ -7,6 +7,7 @@ import {committedChanges, currentBranch, GitError, isRepository, listFiles, reso
 import type {AgentGraph, ComponentType, Finding, Severity} from './model.ts'
 import {classifyPath, componentKey, ownerComponent, ProjectError} from './project.ts'
 import {runScan, TOOL} from './scan.ts'
+import {insideRoot} from './safety.ts'
 
 /**
  * Travel check: if the current story is promoted to the target environment, will everything the agent needs arrive?
@@ -275,7 +276,7 @@ export const travelFileName = (label: string): string => join('passport', `trave
 
 export function writeTravelResult(result: TravelResult, projectRoot: string, outPath?: string): string {
   const relative = outPath ?? travelFileName(result.target.environment ?? result.target.branch)
-  const target = isAbsolute(relative) ? relative : join(projectRoot, relative)
+  const target = insideRoot(projectRoot, relative, '--out')
   mkdirSync(dirname(target), {recursive: true})
   writeFileSync(target, `${JSON.stringify(result, null, 2)}\n`, 'utf8')
   return target

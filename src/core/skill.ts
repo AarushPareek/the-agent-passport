@@ -1,6 +1,7 @@
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync} from 'node:fs'
 import {dirname, join, relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {insideRoot} from './safety.ts'
 
 /**
  * The Agent Passport Agent Skill: Markdown that teaches a coding agent (Claude Code, Cursor, Codex...) the Passport
@@ -36,7 +37,8 @@ export function installSkill(projectRoot: string, targets: SkillTarget[], option
   for (const target of targets) {
     for (const file of sourceFiles(source)) {
       const rel = `${SKILL_TARGETS[target]}/${SKILL_NAME}/${file}`
-      const dest = join(projectRoot, ...rel.split('/'))
+      // insideRoot also refuses a skills folder that is a symlink pointing outside the project.
+      const dest = insideRoot(projectRoot, rel, 'Skill file')
       const text = readFileSync(join(source, ...file.split('/')), 'utf8')
       if (!text.includes(MANAGED_MARKER)) throw new Error(`Skill template ${file} is missing the managed marker.`)
       const before = existsSync(dest) ? readFileSync(dest, 'utf8') : undefined
@@ -63,7 +65,7 @@ export function removeSkill(projectRoot: string, targets: SkillTarget[]): SkillC
     const root = join(projectRoot, ...SKILL_TARGETS[target].split('/'), SKILL_NAME)
     if (!existsSync(root)) continue
     for (const file of sourceFiles(root)) {
-      const path = join(root, ...file.split('/'))
+      const path = insideRoot(projectRoot, `${SKILL_TARGETS[target]}/${SKILL_NAME}/${file}`, 'Skill file')
       const rel = `${SKILL_TARGETS[target]}/${SKILL_NAME}/${file}`
       if (readFileSync(path, 'utf8').includes(MANAGED_MARKER)) {
         rmSync(path)

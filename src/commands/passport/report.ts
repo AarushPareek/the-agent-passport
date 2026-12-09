@@ -1,4 +1,4 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {resolve} from 'node:path'
 
@@ -6,8 +6,10 @@ import {branchOf} from '../../core/pipeline.ts'
 import {ProjectError} from '../../core/project.ts'
 import {buildReport, REPORT_PATH, renderReport, writeReport} from '../../core/report.ts'
 import {runTravel} from '../../core/travel.ts'
+import {PassportCommand} from '../../core/command.ts'
+import {cleanRows} from '../../core/safety.ts'
 
-export default class PassportReport extends AgentiaCommand {
+export default class PassportReport extends PassportCommand {
   static override description =
     'Write the agent passport as one self-contained HTML page (passport/report.html): the gate verdict, every environment stamp, each golden conversation with its runs and transcripts, travel to the next environment, deployment steps still needed, the dependency map and the evidence hashes. No scripts, no network: open it in any browser or attach it to the story.'
 
@@ -29,6 +31,7 @@ export default class PassportReport extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportReport)
+    this.checkInputs(flags)
     // Keep these lists in sync with "agentia.requires" in package.json. Pipeline access is only needed for --travel-to.
     const host = flags['travel-to']
       ? getAgentiaHost({requires: ['format.table', 'pipeline.get', 'pipeline.list', 'project.current']})
@@ -53,11 +56,11 @@ export default class PassportReport extends AgentiaCommand {
             {field: 'verdict', header: `Passport for ${flags.env}`},
             {field: 'stamps', header: 'Stamps'},
           ],
-          data.agents.map((a) => ({
+          cleanRows(data.agents.map((a) => ({
             agent: a.agent,
             stamps: a.stamps.map((s) => `${s.environment}: ${s.valid ? 'valid' : s.stamp.verdict === 'stamped' ? 'stale' : 'refused'}`).join(', ') || 'none',
             verdict: a.verify.passed ? 'VALID' : 'NOT VALID',
-          })),
+          }))),
         ),
       )
       this.log(`Report written to ${file}. Open it in a browser.`)

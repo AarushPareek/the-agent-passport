@@ -1,9 +1,11 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Args} from '@oclif/core'
 
 import {buildHelloReport} from '../../core/hello.ts'
+import {PassportCommand} from '../../core/command.ts'
+import {cleanRows} from '../../core/safety.ts'
 
-export default class PassportHello extends AgentiaCommand {
+export default class PassportHello extends PassportCommand {
   static override description =
     'Check that Agent Passport is wired into the Agentia CLI: credentials, workspace, and the active user story with its acceptance criteria'
 
@@ -19,6 +21,7 @@ export default class PassportHello extends AgentiaCommand {
 
   public async run() {
     const {args} = await this.parse(PassportHello)
+    this.checkInputs(args)
     // Keep this list in sync with "agentia.requires" in package.json.
     const host = getAgentiaHost({requires: ['auth.status', 'format.table', 'work.getWorkItem', 'workspace.current']})
     const report = await buildHelloReport(host, args.story)
@@ -33,7 +36,7 @@ export default class PassportHello extends AgentiaCommand {
             {field: 'ready', header: 'Ready'},
             {field: 'source', header: 'Source'},
           ],
-          report.auth,
+          cleanRows(report.auth),
         ),
       )
       const ws = report.workspace

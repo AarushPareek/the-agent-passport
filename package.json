@@ -31,7 +31,6 @@
     "@oclif/core": "^4",
     "@types/node": "^22",
     "oclif": "^4",
-    "shx": "^0.3.3",
     "typescript": "^5"
   },
   "engines": {
@@ -70,14 +69,20 @@
     }
   },
   "scripts": {
-    "build": "shx rm -rf dist && tsc -b",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -b",
     "prepare": "npm run build",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test": "node --test \"test/unit/**/*.test.ts\"",
     "test:integration": "node --test \"test/integration/**/*.test.ts\"",
     "test:all": "npm run typecheck && npm run build && npm test && npm run test:integration",
-    "clean": "shx rm -f oclif.manifest.json",
+    "clean": "node -e \"require('node:fs').rmSync('oclif.manifest.json',{force:true})\"",
     "prepack": "npm run build && oclif manifest",
     "postpack": "npm run clean"
+  },
+  "overrides": {
+    "@oclif/core": {
+      "minimatch": "^11.0.12"
+    },
+    "cross-spawn": "^7.1.2"
   }
 }

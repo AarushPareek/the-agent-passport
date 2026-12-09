@@ -1,5 +1,5 @@
-import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs'
-import {dirname, isAbsolute, join} from 'node:path'
+import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs'
+import {dirname, join} from 'node:path'
 
 import {git, isRepository} from './git.ts'
 import type {GoldenSuite} from './goldens.ts'
@@ -11,6 +11,7 @@ import {listSessions} from './session.ts'
 import type {Stamp, VerifyResult} from './stamp.ts'
 import {runVerify, stampPath} from './stamp.ts'
 import type {AgentTravel, TravelResult} from './travel.ts'
+import {insideRoot, readTextFile} from './safety.ts'
 
 /**
  * The passport, as a page: one self-contained HTML file (no scripts, no network, no external fonts) that a reviewer,
@@ -53,7 +54,7 @@ export type ReportOptions = {
 
 const readJson = <T>(file: string): T | undefined => {
   try {
-    return JSON.parse(readFileSync(file, 'utf8')) as T
+    return JSON.parse(readTextFile(file)) as T
   } catch {
     return undefined
   }
@@ -76,7 +77,7 @@ function stampsFor(projectRoot: string, agent: string, environment: string): Sta
 export function buildReport(projectRoot: string, options: ReportOptions): ReportData {
   const scan = runScan(projectRoot, {agent: options.agent})
   const verify = runVerify(projectRoot, {agent: options.agent, environment: options.environment, travel: options.travel, travelFile: options.travelFile})
-  const savedTravel = options.travelFile ? readJson<TravelResult>(isAbsolute(options.travelFile) ? options.travelFile : join(projectRoot, options.travelFile)) : undefined
+  const savedTravel = options.travelFile ? readJson<TravelResult>(insideRoot(projectRoot, options.travelFile, '--travel')) : undefined
   const travel = options.travel ?? savedTravel
   const agents: AgentReport[] = scan.agents.map((graph) => {
     let suite: GoldenSuite | undefined
@@ -316,7 +317,7 @@ ${data.agents.length ? data.agents.map((a) => agentSection(a, data)).join('\n') 
 export const REPORT_PATH = join('passport', 'report.html')
 
 export function writeReport(projectRoot: string, html: string, out: string = REPORT_PATH): string {
-  const file = isAbsolute(out) ? out : join(projectRoot, out)
+  const file = insideRoot(projectRoot, out, '--out')
   mkdirSync(dirname(file), {recursive: true})
   writeFileSync(file, html, 'utf8')
   return file

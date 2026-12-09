@@ -1,4 +1,4 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
@@ -6,8 +6,9 @@ import {join, resolve} from 'node:path'
 import {draftSuite, goldensPath, saveSuite, splitCriteria} from '../../../core/goldens.ts'
 import {ProjectError} from '../../../core/project.ts'
 import {runScan} from '../../../core/scan.ts'
+import {PassportCommand} from '../../../core/command.ts'
 
-export default class PassportGoldensInit extends AgentiaCommand {
+export default class PassportGoldensInit extends PassportCommand {
   static override description =
     "Draft golden conversations for an agent from a user story's acceptance criteria (read through Agentia), one per criterion, with the subagent and actions each criterion names. Utterances are left for you or your coding agent to write."
 
@@ -29,6 +30,7 @@ export default class PassportGoldensInit extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportGoldensInit)
+    this.checkInputs(flags)
     // Keep this list in sync with "agentia.requires" in package.json.
     const host = getAgentiaHost({requires: ['work.getWorkItem']})
     const root = resolve(flags['project-dir'])

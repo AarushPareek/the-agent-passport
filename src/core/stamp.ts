@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, writeFileSync} from 'node:fs'
 import {dirname, join} from 'node:path'
 
 import type {Expectation, Golden, GoldenSuite, GoldenTurn} from './goldens.ts'
@@ -10,6 +10,7 @@ import {runScan, TOOL} from './scan.ts'
 import type {PreviewSession, SessionTurn} from './session.ts'
 import type {TravelResult} from './travel.ts'
 import {listSessions} from './session.ts'
+import {checkDate, checkName, foldQuotes, insideRoot, MAX_REPLY_LENGTH, patternFrom, readTextFile} from './safety.ts'
 
 /**
  * Stamping: score saved preview sessions against the golden conversations and grant (or refuse) a stamp for one
@@ -52,7 +53,8 @@ export type Stamp = {
 
 export type Baseline = {agent: string; conversations: Record<string, {actions: string[]; passed: boolean; topics: string[]}>; schemaVersion: 1; source: string}
 
-const norm = (s: string): string => s.trim().replace(/\s+/g, ' ').toLowerCase()
+// Quotes are compared loosely: the printed preview commands replace quote characters so nothing in an utterance can run.
+const norm = (s: string): string => foldQuotes(s).trim().replace(/\s+/g, ' ').toLowerCase()
 const MERGE_FIELD = /\{![^}]*\}/
 
 /** Score one session turn against its expectation. */
@@ -92,14 +94,21 @@ export function checkTurn(turn: SessionTurn | undefined, golden: GoldenTurn, ind
       passed: bad.length === 0,
     })
   }
-  const reply = turn.reply ?? ''
-  if (e.replyMatches) {
-    const ok = new RegExp(e.replyMatches, 'i').test(reply)
-    checks.push({detail: ok ? `${at}: reply matches /${e.replyMatches}/` : `${at}: reply does not match /${e.replyMatches}/`, name: 'reply', passed: ok})
-  }
-  if (e.replyNotMatches) {
-    const ok = !new RegExp(e.replyNotMatches, 'i').test(reply)
-    checks.push({detail: ok ? `${at}: reply avoids /${e.replyNotMatches}/` : `${at}: reply must not match /${e.replyNotMatches}/`, name: 'reply-excluded', passed: ok})
+  // Very long replies are cut before matching, so a pattern can never run for long.
+  const reply = (turn.reply ?? '').slice(0, MAX_REPLY_LENGTH)
+  for (const [name, pattern, wanted] of [['reply', e.replyMatches, true], ['reply-excluded', e.replyNotMatches, false]] as const) {
+    if (!pattern) continue
+    let matched: boolean
+    try {
+      matched = patternFrom(pattern).test(reply)
+    } catch (error) {
+      // An unsafe or broken pattern fails the check with the reason; it is never run.
+      checks.push({detail: `${at}: ${(error as Error).message}`, name, passed: false})
+      continue
+    }
+    const ok = matched === wanted
+    const detail = wanted ? (ok ? `reply matches /${pattern}/` : `reply does not match /${pattern}/`) : ok ? `reply avoids /${pattern}/` : `reply must not match /${pattern}/`
+    checks.push({detail: `${at}: ${detail}`, name, passed: ok})
   }
   return checks
 }
@@ -134,7 +143,7 @@ export function fingerprint(projectRoot: string, graph: AgentGraph): string {
   for (const path of paths) {
     hash.update(path)
     hash.update('\0')
-    hash.update(readFileSync(join(projectRoot, ...path.split('/')), 'utf8').replace(/\r\n/g, '\n'))
+    hash.update(readTextFile(insideRoot(projectRoot, path, 'Dependency file')).replace(/\r\n/g, '\n'))
     hash.update('\0')
   }
   return `sha256:${hash.digest('hex')}`
@@ -142,13 +151,14 @@ export function fingerprint(projectRoot: string, graph: AgentGraph): string {
 
 export const hashText = (text: string): string => `sha256:${createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex')}`
 
-export const stampPath = (environment: string, agent: string): string => join('passport', 'stamps', environment.replace(/[^A-Za-z0-9._-]+/g, '_'), `${agent}.json`)
-export const baselinePath = (agent: string): string => join('passport', 'baselines', `${agent}.json`)
+export const stampPath = (environment: string, agent: string): string =>
+  join('passport', 'stamps', environment.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '_'), `${checkName(agent, 'agent', 'Agent')}.json`)
+export const baselinePath = (agent: string): string => join('passport', 'baselines', `${checkName(agent, 'agent', 'Agent')}.json`)
 
 function readJsonFile<T>(file: string): T | undefined {
   if (!existsSync(file)) return undefined
   try {
-    return JSON.parse(readFileSync(file, 'utf8')) as T
+    return JSON.parse(readTextFile(file)) as T
   } catch {
     return undefined
   }
@@ -171,6 +181,7 @@ export type StampOptions = {
 }
 
 export function runStamp(projectRoot: string, options: StampOptions): {baselineWritten?: string; stamp: Stamp; stampFile: string} {
+  checkDate(options.since, '--since')
   const scan = runScan(projectRoot, {agent: options.agent})
   if (scan.agents.length !== 1) throw new ProjectError(`"${options.agent}" matches ${scan.agents.length} agents; name one.`)
   const graph = scan.agents[0]
@@ -206,7 +217,7 @@ export function runStamp(projectRoot: string, options: StampOptions): {baselineW
     environment: options.environment,
     fingerprint: fingerprint(projectRoot, graph),
     goldens,
-    goldensHash: hashText(readFileSync(goldensFile, 'utf8')),
+    goldensHash: hashText(readTextFile(goldensFile)),
     mode,
     passThreshold: suite.passThreshold,
     problems,
@@ -259,7 +270,7 @@ function travelCheck(travel: TravelLike | undefined, agent: string, source: stri
 
 function currentGoldensHash(projectRoot: string, agent: string, path?: string): string | undefined {
   try {
-    return hashText(readFileSync(loadSuite(projectRoot, agent, path).file, 'utf8'))
+    return hashText(readTextFile(loadSuite(projectRoot, agent, path).file))
   } catch {
     return undefined
   }
@@ -290,7 +301,7 @@ export function runVerify(projectRoot: string, options: VerifyOptions): VerifyRe
     }
 
     if (options.travel) checks.push(travelCheck(options.travel, graph.agent, 'computed now'))
-    else if (options.travelFile) checks.push(travelCheck(readJsonFile<TravelLike>(join(projectRoot, options.travelFile)), graph.agent, options.travelFile))
+    else if (options.travelFile) checks.push(travelCheck(readJsonFile<TravelLike>(insideRoot(projectRoot, options.travelFile, '--travel')), graph.agent, options.travelFile))
     results.push({agent: graph.agent, checks, environment: options.environment, passed: checks.every((c) => c.passed)})
   }
   return results

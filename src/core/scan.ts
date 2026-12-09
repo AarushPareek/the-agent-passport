@@ -1,10 +1,11 @@
 import {mkdirSync, writeFileSync} from 'node:fs'
-import {dirname, isAbsolute, join} from 'node:path'
+import {dirname, join} from 'node:path'
 
 import {computeFindings} from './findings.ts'
 import {buildAgentGraphs} from './graph.ts'
 import type {AgentGraph, ScanResult} from './model.ts'
 import {loadProject, ProjectError} from './project.ts'
+import {insideRoot} from './safety.ts'
 
 export const TOOL = 'agent-passport@0.1.0'
 export const DEFAULT_GRAPH_PATH = join('passport', 'graph.json')
@@ -51,7 +52,7 @@ export function runScan(projectRoot: string, options: ScanOptions = {}): ScanRes
 
 /** Write the result as stable, pretty JSON (no timestamps, so the file only changes when the project does). */
 export function writeScanResult(result: ScanResult, projectRoot: string, outPath: string = DEFAULT_GRAPH_PATH): string {
-  const target = isAbsolute(outPath) ? outPath : join(projectRoot, outPath)
+  const target = insideRoot(projectRoot, outPath, '--out')
   mkdirSync(dirname(target), {recursive: true})
   writeFileSync(target, `${JSON.stringify(result, null, 2)}\n`, 'utf8')
   return target

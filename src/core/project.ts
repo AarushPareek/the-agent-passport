@@ -1,4 +1,4 @@
-import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs'
+import {existsSync, readdirSync, statSync} from 'node:fs'
 import {join, relative, sep} from 'node:path'
 
 import type {ComponentType, Location, PackageDirectory} from './model.ts'
@@ -15,7 +15,10 @@ export type ProjectIndex = {
   root: string
 }
 
-export class ProjectError extends Error {}
+import {ProjectError} from './errors.ts'
+import {insideRoot, readTextFile} from './safety.ts'
+
+export {ProjectError}
 
 const SKIP_DIRS = new Set(['.git', '.sf', '.sfdx', 'node_modules'])
 
@@ -84,13 +87,17 @@ export function loadProject(root: string): ProjectIndex {
   if (!existsSync(projectFile)) throw new ProjectError(`No sfdx-project.json in ${root}. Run this from a Salesforce DX project, or pass --project-dir.`)
   let raw: {packageDirectories?: Array<{default?: boolean; path?: string}>; replacements?: Replacement[]}
   try {
-    raw = JSON.parse(readFileSync(projectFile, 'utf8'))
+    raw = JSON.parse(readTextFile(projectFile))
   } catch (error) {
     throw new ProjectError(`sfdx-project.json is not valid JSON: ${(error as Error).message}`)
   }
   const dirs = (raw.packageDirectories ?? []).filter((d): d is {default?: boolean; path: string} => typeof d.path === 'string')
   if (dirs.length === 0) throw new ProjectError('sfdx-project.json has no packageDirectories.')
-  const packageDirectories: PackageDirectory[] = dirs.map((d) => ({default: d.default === true, path: toPosix(d.path).replace(/\/$/, '')}))
+  const packageDirectories: PackageDirectory[] = dirs.map((d) => {
+    // A package directory must be inside the project: the scanner never walks folders outside it.
+    insideRoot(root, d.path, `packageDirectories path "${d.path}" in sfdx-project.json`)
+    return {default: d.default === true, path: toPosix(d.path).replace(/\/$/, '')}
+  })
   // The Salesforce CLI treats the directory marked default: true as default, or the first one when none is marked.
   const defaultPackageDir = (packageDirectories.find((d) => d.default) ?? packageDirectories[0]).path
 
@@ -116,7 +123,7 @@ export function findComponent(project: ProjectIndex, type: ComponentType, name: 
 }
 
 export function readProjectFile(project: ProjectIndex, location: Location): string {
-  return readFileSync(join(project.root, ...location.path.split('/')), 'utf8')
+  return readTextFile(insideRoot(project.root, location.path, 'Metadata file'))
 }
 
 export function listComponents(project: ProjectIndex, type: ComponentType) {

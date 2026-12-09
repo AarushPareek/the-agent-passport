@@ -1,12 +1,12 @@
-import {AgentiaCommand} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {resolve} from 'node:path'
 
 import {loadSuite, runPlan, validateSuite} from '../../../core/goldens.ts'
 import {ProjectError} from '../../../core/project.ts'
 import {runScan} from '../../../core/scan.ts'
+import {PassportCommand} from '../../../core/command.ts'
 
-export default class PassportGoldensPlan extends AgentiaCommand {
+export default class PassportGoldensPlan extends PassportCommand {
   static override description =
     'Print the exact `sf agent preview` commands that run every golden conversation the required number of times. Run them from the project directory (Salesforce CLI saves the traces there), then run `agentia passport stamp`.'
 
@@ -21,6 +21,7 @@ export default class PassportGoldensPlan extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportGoldensPlan)
+    this.checkInputs(flags)
     const root = resolve(flags['project-dir'])
     let suite
     let problems: string[]

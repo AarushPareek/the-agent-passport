@@ -1,4 +1,4 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {resolve} from 'node:path'
 
@@ -6,8 +6,10 @@ import {installGate, verifyArgs} from '../../core/gate.ts'
 import type {GateChange, GateOptions} from '../../core/gate.ts'
 import {installSkill, removeSkill, SKILL_TARGETS} from '../../core/skill.ts'
 import type {SkillChange, SkillTarget} from '../../core/skill.ts'
+import {PassportCommand} from '../../core/command.ts'
+import {cleanRows} from '../../core/safety.ts'
 
-export default class PassportSetup extends AgentiaCommand {
+export default class PassportSetup extends PassportCommand {
   static override description =
     "Turn Agent Passport on for this project: add `agentia passport verify` to Agentia's local quality gate scripts (.agentia_quality_gates.sh and .cmd), so `agentia cicd work test` and `work submit` stop when the agent's passport is not valid, and install the agent-passport Agent Skill for coding agents. Only the lines between Agent Passport's markers are ever changed; existing gates are kept."
 
@@ -33,6 +35,7 @@ export default class PassportSetup extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportSetup)
+    this.checkInputs(flags)
     const host = getAgentiaHost({requires: ['format.table']})
     const root = resolve(flags['project-dir'])
     const targets = [...new Set(flags.target)] as SkillTarget[]
@@ -63,7 +66,7 @@ export default class PassportSetup extends AgentiaCommand {
               {field: 'file', header: 'File'},
               {field: 'action', header: 'Change'},
             ],
-            rows,
+            cleanRows(rows),
           ),
         )
       }

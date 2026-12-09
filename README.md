@@ -209,12 +209,21 @@ Every command accepts `--json`, and `agentia passport <command> --help` shows al
 
 ```sh
 npm install
-npm test                    # 162 unit tests, no network needed
+npm test                    # 182 unit tests, no network needed
 agentia plugins link .      # the integration tests run the plugin inside the real Agentia CLI
-npm run test:integration    # 27 integration tests
+npm run test:integration    # 30 integration tests
 ```
 
-All 189 tests pass on Windows and Linux with Agentia CLI 1.1.0.
+All 212 tests pass with Agentia CLI 1.1.0 and 1.11.0.
+
+## Safety
+
+Agent Passport only reads and writes files inside the project folder: paths given with `--out` or `--travel`, package
+directories in `sfdx-project.json` and trace files in `.sfdx/` that point anywhere else are refused. Names such as
+`--agent`, `--env`, `--to-branch` and `--target-org` are checked before they reach a file name, a Git command or a
+printed `sf` command, and utterances in printed commands are quoted so nothing inside them can run. Text from project
+files, Copado or the agent is cleaned of terminal control characters before it is printed, and files and test patterns
+have size limits.
 
 ## Licence
 

@@ -1,12 +1,14 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {resolve} from 'node:path'
 
 import {branchOf} from '../../core/pipeline.ts'
 import {ProjectError} from '../../core/project.ts'
 import {runTravel, writeTravelResult} from '../../core/travel.ts'
+import {PassportCommand} from '../../core/command.ts'
+import {cleanRows} from '../../core/safety.ts'
 
-export default class PassportTravel extends AgentiaCommand {
+export default class PassportTravel extends PassportCommand {
   static override description =
     "Check whether everything an Agentforce agent needs will arrive in the target environment when this story is promoted: each dependency must be in the story's committed changes or already on the target branch. Also lists what metadata cannot carry (agent user, publish and activate) as ready-to-add Copado deployment steps."
 
@@ -29,6 +31,7 @@ export default class PassportTravel extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportTravel)
+    this.checkInputs(flags)
     // Keep this list in sync with "agentia.requires" in package.json.
     const host = getAgentiaHost({requires: ['format.table', 'pipeline.get', 'pipeline.list', 'project.current']})
     const root = resolve(flags['project-dir'])
@@ -57,14 +60,14 @@ export default class PassportTravel extends AgentiaCommand {
             {align: 'right', field: 'gaps', header: 'Gaps'},
             {align: 'right', field: 'requirements', header: 'Manual steps'},
           ],
-          result.agents.map((a) => ({
+          cleanRows(result.agents.map((a) => ({
             agent: a.agent,
             gaps: a.items.filter((i) => i.status === 'gap').length,
             inStory: a.items.filter((i) => i.status === 'in-story').length,
             onTarget: a.items.filter((i) => i.status === 'on-target').length,
             platform: a.items.filter((i) => i.status === 'platform').length,
             requirements: a.requirements.length,
-          })),
+          }))),
         ),
       )
       if (result.findings.length > 0) {
@@ -75,7 +78,7 @@ export default class PassportTravel extends AgentiaCommand {
               {field: 'code', header: 'Finding'},
               {field: 'message', header: 'Detail', wrap: true},
             ],
-            result.findings,
+            cleanRows(result.findings),
           ),
         )
       }

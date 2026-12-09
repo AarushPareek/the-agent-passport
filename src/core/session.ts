@@ -1,5 +1,6 @@
-import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs'
+import {existsSync, readdirSync, statSync} from 'node:fs'
 import {join} from 'node:path'
+import {checkName, insideRoot, readTextFile} from './safety.ts'
 
 /**
  * Reader for the session folders `sf agent preview` saves in a Salesforce DX project:
@@ -35,7 +36,7 @@ export type PreviewSession = {
 type Json = Record<string, unknown>
 const readJson = (path: string): Json | undefined => {
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as Json
+    return JSON.parse(readTextFile(path)) as Json
   } catch {
     return undefined
   }
@@ -47,7 +48,7 @@ function readTranscript(dir: string): Array<{role: string; text: string}> {
   const file = join(dir, 'transcript.jsonl')
   if (!existsSync(file)) return []
   const out: Array<{role: string; text: string}> = []
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+  for (const line of readTextFile(file).split(/\r?\n/)) {
     if (!line.trim()) continue
     try {
       const entry = JSON.parse(line) as Json
@@ -57,6 +58,15 @@ function readTranscript(dir: string): Array<{role: string; text: string}> {
     }
   }
   return out
+}
+
+/** A trace file named in turn-index.json, only if it stays inside the session folder; otherwise the turn has no trace. */
+function traceInside(dir: string, traceFile: string): string {
+  try {
+    return insideRoot(dir, traceFile, 'Trace file')
+  } catch {
+    return join(dir, '.invalid-trace-path')
+  }
 }
 
 export function readSession(dir: string): PreviewSession {
@@ -86,7 +96,7 @@ export function readSession(dir: string): PreviewSession {
   const turns: SessionTurn[] = replies.map((r, k) => {
     const turn: SessionTurn = {actions: [], reply: r.reply, traceStatus: 'missing', transitions: [], utterance: r.utterance}
     const traceFile = traceFiles[k]
-    const trace = traceFile ? readJson(join(dir, ...traceFile.split('/'))) : undefined
+    const trace = traceFile ? readJson(traceInside(dir, traceFile)) : undefined
     if (!trace) return turn
     const plan = asArray(trace.plan)
     turn.traceStatus = plan.length > 0 ? 'ok' : 'empty'
@@ -115,7 +125,7 @@ export function readSession(dir: string): PreviewSession {
 
 /** Every saved preview session for an agent in a DX project, oldest first. */
 export function listSessions(projectRoot: string, agentId: string): PreviewSession[] {
-  const base = join(projectRoot, '.sfdx', 'agents', agentId, 'sessions')
+  const base = insideRoot(projectRoot, join('.sfdx', 'agents', checkName(agentId, 'agent', 'Agent'), 'sessions'), 'Preview sessions folder')
   if (!existsSync(base)) return []
   return readdirSync(base)
     .map((name) => join(base, name))

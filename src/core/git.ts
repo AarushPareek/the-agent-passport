@@ -1,5 +1,7 @@
 import {execFileSync} from 'node:child_process'
 
+import {checkName} from './safety.ts'
+
 /**
  * Read-only Git helpers. The plugin runs `git` itself (declared in package.json "agentia.permissions.commands").
  * It never runs `agentia` as a subprocess, which the plugin SDK forbids.
@@ -8,7 +10,8 @@ export class GitError extends Error {}
 
 export function git(cwd: string, args: string[]): string {
   try {
-    return execFileSync('git', args, {cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']})
+    // No shell is involved: arguments go to git as they are. Output is capped so a huge repository cannot exhaust memory.
+    return execFileSync('git', args, {cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000})
   } catch (error) {
     const e = error as {stderr?: string; message: string}
     throw new GitError(`git ${args.join(' ')} failed: ${(e.stderr ?? e.message).trim()}`)
@@ -44,6 +47,8 @@ function refExists(cwd: string, ref: string): boolean {
  * was last fetched as), otherwise the local branch. Pass `fetch` to update `origin/<branch>` first.
  */
 export function resolveBranch(cwd: string, branch: string, options: {fetch?: boolean} = {}): string {
+  // A checked name can never be read by Git as an option (it cannot start with "-") or escape refs/heads.
+  checkName(branch, 'branch', 'Branch')
   if (options.fetch) git(cwd, ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`])
   for (const ref of [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`, branch]) {
     if (refExists(cwd, ref)) return ref.replace(/^refs\/(remotes|heads)\//, '')

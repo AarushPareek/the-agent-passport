@@ -1,11 +1,13 @@
-import {AgentiaCommand, getAgentiaHost} from '@copado/agentia-plugin-sdk'
+import {getAgentiaHost} from '@copado/agentia-plugin-sdk'
 import {Flags} from '@oclif/core'
 import {resolve} from 'node:path'
 
 import {ProjectError} from '../../core/project.ts'
 import {DEFAULT_GRAPH_PATH, runScan, writeScanResult} from '../../core/scan.ts'
+import {PassportCommand} from '../../core/command.ts'
+import {cleanRows} from '../../core/safety.ts'
 
-export default class PassportScan extends AgentiaCommand {
+export default class PassportScan extends PassportCommand {
   static override description =
     'Map everything an Agentforce agent depends on (subagents/topics, actions, Flows, Apex, prompt templates, agent user) and flag problems that break deployment or publishing. Reads local files only.'
 
@@ -24,6 +26,7 @@ export default class PassportScan extends AgentiaCommand {
 
   public async run() {
     const {flags} = await this.parse(PassportScan)
+    this.checkInputs(flags)
     // Keep this list in sync with "agentia.requires" in package.json.
     const host = getAgentiaHost({requires: ['format.table']})
     const root = resolve(flags['project-dir'])
@@ -48,14 +51,14 @@ export default class PassportScan extends AgentiaCommand {
             {align: 'right', field: 'missing', header: 'Missing'},
             {align: 'right', field: 'findings', header: 'Findings'},
           ],
-          result.agents.map((g) => ({
+          cleanRows(result.agents.map((g) => ({
             agent: g.agent,
             findings: result.findings.filter((f) => f.agent === g.agent).length,
             missing: g.nodes.filter((n) => n.status === 'missing').length,
             model: g.model,
             present: g.nodes.filter((n) => n.status === 'present' && !['Agent', 'AgentAction', 'Subagent'].includes(n.type)).length,
             standard: g.nodes.filter((n) => n.status === 'standard').length,
-          })),
+          }))),
         ),
       )
       if (result.findings.length > 0) {
@@ -67,7 +70,7 @@ export default class PassportScan extends AgentiaCommand {
               {field: 'agent', header: 'Agent'},
               {field: 'message', header: 'Detail', wrap: true},
             ],
-            result.findings,
+            cleanRows(result.findings),
           ),
         )
       }

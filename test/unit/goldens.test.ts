@@ -116,7 +116,8 @@ describe('runPlan', () => {
     assert.equal(plan.length, 2)
     assert.deepEqual(plan[0].commands, [
       'sf agent preview start --authoring-bundle CustomerServiceAgent --use-live-actions --target-org passport-dev --json',
-      `sf agent preview send --authoring-bundle CustomerServiceAgent --target-org passport-dev --utterance "I was charged 'twice' and want a refund" --json`,
+      // Single-quoted so no shell expands anything inside; quote characters become \u02BC, which no shell treats as a quote.
+      "sf agent preview send --authoring-bundle CustomerServiceAgent --target-org passport-dev --utterance 'I was charged \u02BCtwice\u02BC and want a refund' --json",
       'sf agent preview end --authoring-bundle CustomerServiceAgent --target-org passport-dev --json',
     ])
     assert.match(runPlan(suite, 'passport-dev', {simulate: true})[0].commands[0], /--simulate-actions/)
