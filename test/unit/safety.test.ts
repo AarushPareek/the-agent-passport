@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {describe, it} from 'node:test'
 
+import {xmlValues} from '../../src/core/classic.ts'
 import {ProjectError} from '../../src/core/errors.ts'
 import {resolveBranch} from '../../src/core/git.ts'
 import {draftSuite, loadSuite, runPlan} from '../../src/core/goldens.ts'
@@ -236,5 +237,15 @@ describe('size and pattern limits (resource exhaustion, CWE-770 / CWE-1333)', ()
     const checks = checkTurn(turn, {expect: {inputsResolved: false, replyMatches: '(a+)+$'}, utterance: 'hi'}, 0)
     assert.deepEqual(checks.map((c) => [c.name, c.passed]), [['reply', false]])
     assert.match(checks[0].detail, /repeats a group that already repeats/)
+  })
+})
+
+describe('xmlValues (regular expression injection, CWE-185)', () => {
+  it('reads a real element', () => {
+    assert.deepEqual(xmlValues('<a><botUser>agent@x.com</botUser></a>', 'botUser'), ['agent@x.com'])
+  })
+
+  it('refuses a tag that is not a plain XML element name, so it can never change the pattern', () => {
+    for (const tag of ['a|b', '(a+)+', 'x.*', 'a>', '']) assert.throws(() => xmlValues('<a>1</a>', tag), /not a valid XML element name/)
   })
 })

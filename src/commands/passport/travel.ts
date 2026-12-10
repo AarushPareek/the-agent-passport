@@ -6,7 +6,7 @@ import {branchOf} from '../../core/pipeline.ts'
 import {ProjectError} from '../../core/project.ts'
 import {runTravel, writeTravelResult} from '../../core/travel.ts'
 import {PassportCommand} from '../../core/command.ts'
-import {cleanRows} from '../../core/safety.ts'
+import {cleanRows, insideRoot} from '../../core/safety.ts'
 
 export default class PassportTravel extends PassportCommand {
   static override description =
@@ -44,7 +44,9 @@ export default class PassportTravel extends PassportCommand {
       if (error instanceof ProjectError) this.error(error.message, {exit: 2})
       throw error
     }
-    const written = flags.write ? writeTravelResult(result, root, flags.out) : undefined
+    // --out is checked here, before anything is written: it must stay inside the project folder.
+    const out = flags.out === undefined ? undefined : insideRoot(root, flags.out, '--out')
+    const written = flags.write ? writeTravelResult(result, root, out) : undefined
 
     this.display(() => {
       const t = result.target

@@ -1,3 +1,5 @@
+import {escapeRegExp} from './safety.ts'
+
 /**
  * Readers for the classic Agentforce metadata chain:
  * Bot -> BotVersion -> GenAiPlannerBundle -> GenAiPlugin (topic) -> GenAiFunction (action) -> Apex / Flow / prompt template.
@@ -12,10 +14,15 @@ const decode = (text: string): string =>
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, '&')
 
+const XML_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/
+
 /** Text of every `<tag>...</tag>` (any depth, attributes allowed, values trimmed). */
 export function xmlValues(xml: string, tag: string): string[] {
+  // Only plain XML element names are accepted, and the name is escaped as well, so a tag can never change the pattern.
+  if (!XML_NAME.test(tag)) throw new Error(`"${tag}" is not a valid XML element name.`)
+  const name = escapeRegExp(tag)
   const out: string[] = []
-  const re = new RegExp(`<${tag}(?:\\s[^>]*)?\\s*>([\\s\\S]*?)</${tag}>`, 'g')
+  const re = new RegExp(`<${name}(?:\\s[^>]*)?\\s*>([\\s\\S]*?)</${name}>`, 'g')
   for (const m of xml.matchAll(re)) out.push(decode(m[1].trim()))
   return out
 }

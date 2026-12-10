@@ -7,7 +7,7 @@ import {ProjectError} from '../../core/project.ts'
 import {buildReport, REPORT_PATH, renderReport, writeReport} from '../../core/report.ts'
 import {runTravel} from '../../core/travel.ts'
 import {PassportCommand} from '../../core/command.ts'
-import {cleanRows} from '../../core/safety.ts'
+import {cleanRows, insideRoot} from '../../core/safety.ts'
 
 export default class PassportReport extends PassportCommand {
   static override description =
@@ -42,12 +42,12 @@ export default class PassportReport extends PassportCommand {
       const travelTo = flags['travel-to']
       const branch = flags['travel-to-branch'] ?? (travelTo ? await branchOf(host as Parameters<typeof branchOf>[0], travelTo, flags.pipeline) : undefined)
       const travel = branch ? runTravel(root, {agent: flags.agent, targetBranch: branch, targetEnvironment: travelTo}) : undefined
-      data = buildReport(root, {agent: flags.agent, environment: flags.env, travel, travelFile: flags.travel})
+      data = buildReport(root, {agent: flags.agent, environment: flags.env, travel, travelFile: flags.travel === undefined ? undefined : insideRoot(root, flags.travel, '--travel')})
     } catch (error) {
       if (error instanceof ProjectError) this.error(error.message, {exit: 2})
       throw error
     }
-    const file = writeReport(root, renderReport(data), flags.out)
+    const file = writeReport(root, renderReport(data), insideRoot(root, flags.out, '--out'))
     this.display(() => {
       this.log(
         host.format.table(

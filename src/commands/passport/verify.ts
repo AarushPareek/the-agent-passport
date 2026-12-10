@@ -7,7 +7,7 @@ import {ProjectError} from '../../core/project.ts'
 import {runVerify} from '../../core/stamp.ts'
 import {runTravel} from '../../core/travel.ts'
 import {PassportCommand} from '../../core/command.ts'
-import {cleanRows} from '../../core/safety.ts'
+import {cleanRows, insideRoot} from '../../core/safety.ts'
 
 export default class PassportVerify extends PassportCommand {
   static override description =
@@ -43,7 +43,7 @@ export default class PassportVerify extends PassportCommand {
       const travelTo = flags['travel-to']
       const travelBranch = flags['travel-to-branch'] ?? (travelTo ? await branchOf(host as Parameters<typeof branchOf>[0], travelTo, flags.pipeline) : undefined)
       const travel = travelBranch ? runTravel(root, {agent: flags.agent, targetBranch: travelBranch, targetEnvironment: travelTo}) : undefined
-      results = runVerify(root, {agent: flags.agent, environment: flags.env, requireLive: flags['require-live'], travel, travelFile: flags.travel})
+      results = runVerify(root, {agent: flags.agent, environment: flags.env, requireLive: flags['require-live'], travel, travelFile: flags.travel === undefined ? undefined : insideRoot(root, flags.travel, '--travel')})
     } catch (error) {
       if (error instanceof ProjectError) this.error(error.message, {exit: 2})
       throw error

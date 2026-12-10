@@ -5,7 +5,7 @@ import {resolve} from 'node:path'
 import {ProjectError} from '../../core/project.ts'
 import {DEFAULT_GRAPH_PATH, runScan, writeScanResult} from '../../core/scan.ts'
 import {PassportCommand} from '../../core/command.ts'
-import {cleanRows} from '../../core/safety.ts'
+import {cleanRows, insideRoot} from '../../core/safety.ts'
 
 export default class PassportScan extends PassportCommand {
   static override description =
@@ -38,7 +38,9 @@ export default class PassportScan extends PassportCommand {
       if (error instanceof ProjectError) this.error(error.message, {exit: 2})
       throw error
     }
-    const written = flags.write ? writeScanResult(result, root, flags.out) : undefined
+    // --out is checked here, before anything is written: it must stay inside the project folder.
+    const out = flags.out === undefined ? undefined : insideRoot(root, flags.out, '--out')
+    const written = flags.write ? writeScanResult(result, root, out) : undefined
 
     this.display(() => {
       this.log(
